@@ -2,13 +2,13 @@
 
 MCP-native persistent memory for AI agents. One Node process stores durable user facts, resolves contradictions, and serves both a demo UI and a native MCP endpoint.
 
-## Live demo
+## Live Demo
 
-- Demo UI: [https://axiom-memory-engine.vercel.app](https://axiom-memory-engine.vercel.app)
-- API health: [https://axiom-memory-engine.onrender.com/api/health](https://axiom-memory-engine.onrender.com/api/health)
-- MCP endpoint: `https://axiom-memory-engine.onrender.com/mcp`
+- **Demo UI:** https://axiom-memory-engine.vercel.app
+- **API Health:** https://axiom-memory-engine.onrender.com/api/health
+- **MCP Endpoint:** `https://axiom-memory-engine.onrender.com/mcp`
 
-The Render free tier sleeps when idle. The first request can take about 30 seconds while the service wakes up. Open the demo, wait for the banner to clear, then click **Run 3-Step Demo**.
+The Render free tier sleeps when idle, so the first request can take ~30 seconds while the service wakes up. Open the Demo UI, wait for the wake-up banner to clear, and click **Run 3-Step Demo**.
 
 ## Architecture
 
@@ -26,19 +26,21 @@ flowchart LR
   API --> MiniLM["MiniLM embeddings"]
 ```
 
-The API, the MCP server, and the BullMQ worker boot together from `src/index.ts`. Ingest returns `202` and fact extraction happens in the background.
+**Stack:** TypeScript, Node.js 20+, Fastify, PostgreSQL (pgvector), BullMQ, Redis, MiniLM, React, Model Context Protocol (MCP).
+
+The API, the MCP server, and the BullMQ worker boot together from `src/index.ts`. Ingest returns `202` immediately while fact extraction and conflict resolution execute asynchronously in the background.
 
 ## Engineering highlights
 
-- One process for Fastify, MCP, and the memory worker, sized for a 512MB host.
-- Hybrid retrieval: pgvector HNSW plus Postgres `tsvector`, fused with reciprocal rank fusion (`k = 60`).
-- A similarity gate at cosine `0.72`. Above that line, the model chooses `ADD`, `UPDATE`, or `NOOP`. At or below it, the fact is stored as new.
-- Local MiniLM embeddings, loaded once. Chat and extraction use the configured LLM provider.
-- Four MCP tools: `add_memory`, `search_memory`, `list_memories`, `delete_memory`.
+- **Single-process footprint:** Runs Fastify, the `/mcp` server, and the BullMQ worker in one Node process sized for a 512 MB host.
+- **Hybrid retrieval:** Combines `pgvector` HNSW semantic search with PostgreSQL `tsvector` full-text search, fused via Reciprocal Rank Fusion ($k = 60$).
+- **Conflict resolution gate:** Evaluates candidate facts against existing memories at a cosine similarity threshold of `0.72`—above `0.72`, the LLM adjudicates `ADD`, `UPDATE`, or `NOOP`; at or below `0.72`, the fact is stored directly as new.
+- **Local embeddings:** Loads `MiniLM` embeddings once in-process (zero external embedding API cost), while chat and extraction use the configured LLM provider.
+- **Native MCP toolset:** Exposes four standard tools over Streamable HTTP: `add_memory`, `search_memory`, `list_memories`, and `delete_memory`.
 
 ## Local setup
 
-Requirements: Node 20+, Docker.
+**Requirements:** Node.js 20+, Docker.
 
 ```bash
 docker compose up -d
@@ -47,13 +49,13 @@ npm install
 npm run dev
 ```
 
-The API listens on `http://localhost:3001`. Health:
+The API listens on `http://localhost:3001`. Verify health:
 
 ```bash
 curl http://localhost:3001/api/health
 ```
 
-Demo UI:
+Start the Demo UI:
 
 ```bash
 cd web
@@ -61,9 +63,9 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173` and click **Run 3-Step Demo**. The live feed shows `queued`, `processing`, and `completed`, then the preference update and the recalled fact.
+Open `http://localhost:5173` and click **Run 3-Step Demo**. The live activity feed tracks `queued`, `processing`, and `completed` states, followed by preference conflict resolution and cross-session recall.
 
-Tests and the production build:
+Run tests and production build:
 
 ```bash
 npm test
@@ -71,11 +73,13 @@ npm run build
 npm start
 ```
 
-`npm start` runs `dist/index.js` and loads `.env` when that file is present. A host such as Render injects the same variables directly.
+`npm start` executes `dist/index.js` and loads `.env` when present (cloud hosts such as Render inject environment variables directly).
 
-## MCP
+## MCP configuration
 
-Local:
+**Cursor** (add to `.cursor/mcp.json`):
+
+*Local:*
 
 ```json
 {
@@ -87,7 +91,7 @@ Local:
 }
 ```
 
-Live:
+*Live:*
 
 ```json
 {
@@ -99,15 +103,11 @@ Live:
 }
 ```
 
-The demo's **Connect via MCP** button copies Cursor and Claude Desktop configs that include the current `userId`. Pass that id as `user_id` on each tool call.
+**Claude Desktop:** Add `https://axiom-memory-engine.onrender.com/mcp` as a custom remote connector under **Customize → Connectors → Add custom connector** (or click **Connect via MCP** in the Demo UI to copy pre-filled configs with your active `userId`). Pass that `userId` as `user_id` on each tool call.
 
-## Production
+## Production deployment
 
-This stack is live on:
-
-- Neon for Postgres
-- Redis Cloud with `noeviction`
-- Render for the API, worker, and `/mcp`
-- Vercel for the `web/` demo
-
-`CORS_ORIGIN` on Render points at the Vercel origin. `VITE_API_URL` on Vercel points at the Render URL.
+- **Database:** Neon (Serverless PostgreSQL + `pgvector`)
+- **Queue / Cache:** Redis Cloud (`noeviction` policy for BullMQ durability)
+- **Backend & MCP Server:** Render (`CORS_ORIGIN` pinned to the Vercel origin)
+- **Frontend Demo UI:** Vercel (`VITE_API_URL` pointed to the Render URL)
