@@ -2,6 +2,14 @@
 
 MCP-native persistent memory for AI agents. One Node process stores durable user facts, resolves contradictions, and serves both a demo UI and a native MCP endpoint.
 
+## Live demo
+
+- Demo UI: [https://axiom-memory-engine.vercel.app](https://axiom-memory-engine.vercel.app)
+- API health: [https://axiom-memory-engine.onrender.com/api/health](https://axiom-memory-engine.onrender.com/api/health)
+- MCP endpoint: `https://axiom-memory-engine.onrender.com/mcp`
+
+The Render free tier sleeps when idle. The first request can take about 30 seconds while the service wakes up. Open the demo, wait for the banner to clear, then click **Run 3-Step Demo**.
+
 ## Architecture
 
 ```mermaid
@@ -67,7 +75,7 @@ npm start
 
 ## MCP
 
-Connect a client to `http://localhost:3001/mcp`. The demo's **Connect via MCP** button copies Cursor and Claude Desktop configs that include the current `userId`. Pass that id as `user_id` on each tool call.
+Local:
 
 ```json
 {
@@ -79,8 +87,27 @@ Connect a client to `http://localhost:3001/mcp`. The demo's **Connect via MCP** 
 }
 ```
 
+Live:
+
+```json
+{
+  "mcpServers": {
+    "axiom": {
+      "url": "https://axiom-memory-engine.onrender.com/mcp"
+    }
+  }
+}
+```
+
+The demo's **Connect via MCP** button copies Cursor and Claude Desktop configs that include the current `userId`. Pass that id as `user_id` on each tool call.
+
 ## Production
 
-The intended free-tier layout is Neon for Postgres, Redis Cloud with `noeviction`, Render for this Node process, and Vercel for `web/`. Set `DATABASE_URL` with `sslmode=require`, `REDIS_URL`, the LLM key, and `CORS_ORIGIN` to the Vercel origin. Set the frontend `VITE_API_URL` to the Render URL.
+This stack is live on:
 
-The live demo URL is added here after that deploy.
+- Neon for Postgres
+- Redis Cloud with `noeviction`
+- Render for the API, worker, and `/mcp`
+- Vercel for the `web/` demo
+
+`CORS_ORIGIN` on Render points at the Vercel origin. `VITE_API_URL` on Vercel points at the Render URL.
