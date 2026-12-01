@@ -1,4 +1,4 @@
-# Axiom
+# Axiom: Persistent AI Memory Engine
 
 MCP-native persistent memory for AI agents. One Node process stores durable user facts, resolves contradictions, and serves both a demo UI and a native MCP endpoint.
 
